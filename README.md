@@ -4,6 +4,10 @@
 
 > 仅用于自己设备上的外观定制。请自行确认所在地区与设备保修条款。
 
+## 下载
+
+[**v1.0.0**](https://github.com/NanalyCollins/vivoime/releases/tag/v1.0.0) · 到 [Releases](https://github.com/NanalyCollins/vivoime/releases) 取最新 APK
+
 ## 功能
 
 - **液态玻璃按键**：接管 `cl.o#k` 按键底图绘制，在按键上自绘玻璃填充、边缘高光与折射内缘（不依赖皮肤）。
@@ -14,9 +18,11 @@
 - **替代面板隐藏**：表情 / 符号 / 键盘选择页盖住键盘时隐藏按键玻璃，避免透出。
 - **设置页**：Jetpack Compose + [COUI-Kit](https://github.com/ItosEO/COUI-Kit) 17.0.0，折叠大标题、分组卡片、开关与滑杆，通过 LSPosed 远程偏好实时生效。
 
-## 下载
+## 安装
 
-到 [Releases](https://github.com/NanalyCollins/vivoime/releases) 下载最新 APK。
+1. 安装 APK；
+2. LSPosed 里启用模块，作用域勾选「vivo 输入法」（`com.vivo.ai.ime.nex`）；
+3. 重启输入法进程或重启手机。
 
 ## 环境
 
@@ -48,12 +54,6 @@ gradle :app:assembleRelease
 ```
 
 未提供签名密码时产物为未签名 APK（`app/build/outputs/apk/release/`）。
-
-## 安装
-
-1. 安装 APK；
-2. LSPosed 里启用模块，作用域勾选「vivo 输入法」（`com.vivo.ai.ime.nex`）；
-3. 重启输入法进程或重启手机。
 
 ## 目录
 
