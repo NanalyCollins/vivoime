@@ -1,0 +1,6 @@
+-keep class io.github.mangi.vivoime.ModuleEntry { *; }
+-keep class io.github.mangi.vivoime.GlassRenderer { *; }
+-keep class io.github.mangi.vivoime.SettingsActivity { *; }
+-keep class io.github.mangi.vivoime.App { *; }
+-dontwarn io.github.libxposed.**
+-keep class io.github.libxposed.** { *; }
