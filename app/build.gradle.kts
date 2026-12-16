@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.mangi.vivoime"
         minSdk = 31
         targetSdk = 36
-        versionCode = 107
-        versionName = "0.107.0"
+        versionCode = 1000
+        versionName = "1.0.0"
     }
 
     buildFeatures {
