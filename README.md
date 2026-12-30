@@ -6,11 +6,13 @@
 
 ## 下载
 
-[**v1.0.0**](https://github.com/NanalyCollins/vivoime/releases/tag/v1.0.0) · 到 [Releases](https://github.com/NanalyCollins/vivoime/releases) 取最新 APK
+[**v1.0.0-ime3.9.5**](https://github.com/NanalyCollins/vivoime/releases/tag/v1.0.0-ime3.9.5) · 到 [Releases](https://github.com/NanalyCollins/vivoime/releases) 取最新 APK
+
+**适用输入法版本**：vivo 输入法 Pro `3.9.5.2612171`（实测通过）；保留 3.9.4 旧版混淆类名回退。
 
 ## 功能
 
-- **液态玻璃按键**：接管 `cl.o#k` 按键底图绘制，在按键上自绘玻璃填充、边缘高光与折射内缘（不依赖皮肤）。
+- **液态玻璃按键**：接管 `cl.o#k`（3.9.5 为 `hl.o#k` / `hl.c#k`）按键底图绘制，在按键上自绘玻璃填充、边缘高光与折射内缘（不依赖皮肤）。
 - **面板材质接管**：hook `KeyboardGlassManager#applyMaterialPreset`，用自定义 `GlassMaterialPreset`（模糊半径 / 不透明度 / 折射强度）替换 vivo 原版预设。
 - **材质补齐**：部分 App（如微信）vivo 不会给键盘挂材质，模块通过父链定位 `panelView` 兜底挂载。
 - **切键盘不丢折射**：中英 / 数字 / 九键布局切换后，按「按键列表身份 + 键位矩形」签名检测变化，多点重挂材质并强制重绘键盘（含 26↔26 同键数切换）。
