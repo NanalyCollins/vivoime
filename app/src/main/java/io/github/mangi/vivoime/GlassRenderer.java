@@ -67,8 +67,26 @@ final class GlassRenderer {
     private GlassRenderer() {
     }
 
+    static volatile boolean newNames;
+
     static void install(ClassLoader cl) throws Throwable {
         Class<?> kb = cl.loadClass("com.vivo.ai.ime.ui.panel.view.softkeyboard.SoftKeyboardView");
+        try {
+            // 3.9.5+：SoftKeyboardView.n(hl.q) / hl.q.d,e / hl.o.c / tc.f.k
+            Class<?> q = cl.loadClass("hl.q");
+            Class<?> o = cl.loadClass("hl.o");
+            Class<?> tcF = cl.loadClass("tc.f");
+            fQ = kb.getField("n");
+            fD = q.getField("d");
+            fE = q.getField("e");
+            fKey = o.getField("c");
+            fRect = tcF.getField("k");
+            newNames = true;
+            Log.i(TAG, "GlassRenderer fields bound (3.9.5): n+hl.q.d/e+hl.o.c+tc.f.k");
+            return;
+        } catch (Throwable t) {
+            Log.i(TAG, "new field binding failed, try old: " + t);
+        }
         Class<?> q = cl.loadClass("cl.q");
         Class<?> o = cl.loadClass("cl.o");
         Class<?> vcF = cl.loadClass("vc.f");
@@ -77,7 +95,8 @@ final class GlassRenderer {
         fE = q.getField("e");
         fKey = o.getField("a");     // 真实字段名 a（jadx 显示 f1744a）
         fRect = vcF.getField("k");  // 真实字段名 k（jadx 显示 f20337k）
-        Log.i(TAG, "GlassRenderer fields bound: f6886k+q.d/q.e/o.f1744a/vc.f.f20337k");
+        newNames = false;
+        Log.i(TAG, "GlassRenderer fields bound (old): f6886k+q.d/q.e/o.f1744a/vc.f.f20337k");
     }
 
     static void load(SharedPreferences p) {
@@ -222,8 +241,12 @@ final class GlassRenderer {
             ap.setAccessible(true);
             applyGlassMethod = ap;
             try {
-                Class<?> e0 = cl.loadClass("vt.e0");
-                Object cfg = e0.getMethod("u").invoke(null);
+                Object cfg;
+                try {
+                    cfg = cl.loadClass("k9.d").getMethod("i").invoke(null);
+                } catch (Throwable tn) {
+                    cfg = cl.loadClass("vt.e0").getMethod("u").invoke(null);
+                }
                 Object gtb = cfg.getClass().getMethod("a", String.class, boolean.class).invoke(cfg, "glass_transparent_bg", false);
                 int tex = android.provider.Settings.Secure.getInt(kbView.getContext().getContentResolver(), "vivo_textures_effects_state", 0);
                 Log.i("VivoIme", "gates glass_transparent_bg=" + gtb + " textures_state=" + tex);

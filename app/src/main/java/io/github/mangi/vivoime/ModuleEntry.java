@@ -65,7 +65,7 @@ public class ModuleEntry extends XposedModule {
                 Log.w(TAG, "pref listener: " + t);
             }
         }
-        log("package ready bld=v790");
+        log("package ready bld=v791");
 
         try {
             Method m = InputMethodService.class.getDeclaredMethod(
@@ -100,6 +100,10 @@ public class ModuleEntry extends XposedModule {
     private void installGlass() {
         try {
             GlassRenderer.install(hostLoader);
+        } catch (Throwable tt) {
+            log("GlassRenderer.install failed: " + tt);
+        }
+        try {
             Class<?> kb = hostLoader.loadClass("com.vivo.ai.ime.ui.panel.view.softkeyboard.SoftKeyboardView");
             Method onDraw = kb.getDeclaredMethod("onDraw", Canvas.class);
             onDraw.setAccessible(true);
@@ -123,11 +127,22 @@ public class ModuleEntry extends XposedModule {
                 log("onLayout hook failed: " + t);
             }
 
-            // vivo 液态玻璃白名单（LiquidGlassHelper.s）：桌面/设置在本地默认白名单里，Eta 不在 → 键盘回退普通样式。
+            // vivo 液态玻璃白名单：3.9.5 起是 m2.a#K()（日志 tag LiquidGlassHelper.isInWhitelist），旧版是 k9.d#s()。
             // 强制返回 true 让任意 app（Eta 等）也走原生液态玻璃键盘。
             try {
-                Class<?> lg = hostLoader.loadClass("k9.d");
-                Method s = lg.getDeclaredMethod("s");
+                Class<?> lg;
+                Method s;
+                String which;
+                try {
+                    lg = hostLoader.loadClass("m2.a");
+                    s = lg.getDeclaredMethod("K");
+                    which = "m2.a#K";
+                } catch (Throwable tn) {
+                    lg = hostLoader.loadClass("k9.d");
+                    s = lg.getDeclaredMethod("s");
+                    which = "k9.d#s";
+                }
+                s.setAccessible(true);
                 hook(s).setId("liquid_glass_whitelist").intercept(chain -> {
                     Object r = chain.proceed();
                     if (Boolean.TRUE.equals(r)) return Boolean.TRUE;
@@ -139,30 +154,18 @@ public class ModuleEntry extends XposedModule {
                     }
                     return r;
                 });
-                log("hooked k9.d#s (LiquidGlassHelper whitelist)");
+                log("hooked " + which + " (LiquidGlassHelper whitelist)");
             } catch (Throwable t) {
                 log("liquidglass whitelist hook failed: " + t);
             }
 
-            try {
-                Class<?> clO = hostLoader.loadClass("cl.o");
-                Method kM = clO.getDeclaredMethod("k", Drawable.class, Canvas.class);
-                kM.setAccessible(true);
-                hook(kM).setId("key_bg_glass").intercept(chain -> {
-                    Object self = chain.getThisObject();
-                    Object cv = chain.getArg(1);
-                    if (self != null && cv instanceof Canvas && GlassRenderer.takeOverKeyBg()) {
-                        // 去掉原本按键底图：直接用玻璃层替代（在按键文字之前）
-                        GlassRenderer.onKeyBgDraw(self, (Canvas) cv);
-                        return null;
-                    }
-                    Object r = chain.proceed();
-                    if (self != null && cv instanceof Canvas) GlassRenderer.onKeyBgDraw(self, (Canvas) cv);
-                    return r;
-                });
-                log("hooked cl.o#k (key background glass)");
-            } catch (Throwable t) {
-                log("key bg hook failed: " + t);
+            // 按键背景：3.9.5 起是 hl.o#k（基类）+ hl.c#k（覆盖实现，模糊主题走自己的 l(Canvas)）。
+            // 旧版是 cl.o#k。
+            if (GlassRenderer.newNames) {
+                hookKeyBg("hl.o", false);
+                hookKeyBg("hl.c", true);
+            } else {
+                hookKeyBg("cl.o", false);
             }
 
             // 统一接管 vivo 系统玻璃材质：任何 applyMaterialPreset 调用都换成我们的 blurRange/opacity（覆盖所有用到系统玻璃材质的地方）
@@ -204,36 +207,62 @@ public class ModuleEntry extends XposedModule {
                 log("pc.c#d hook failed: " + t);
             }
 
-            // 全场景挂材质：强制 kd.a#m(int)/s(int)、h2.a#d(int)、皮肤 isBlurTheme 判定为 true
+            // 全场景挂材质：3.9.5 起是 id.a#m(int)/s(int) 与 al.a#b(int)；旧版是 kd.a#m/#s、h2.a#d。
             try {
-                Class<?> kdA = hostLoader.loadClass("kd.a");
-                Method mM = kdA.getDeclaredMethod("m", int.class);
+                Class<?> cfgCls = hostLoader.loadClass("id.a");
+                Method mM = cfgCls.getDeclaredMethod("m", int.class);
                 mM.setAccessible(true);
                 hook(mM).setId("force_material_m").intercept(chain -> {
                     if (!forceAllMaterial()) return chain.proceed();
                     return Boolean.TRUE;
                 });
-                Method sM = kdA.getDeclaredMethod("s", int.class);
+                Method sM = cfgCls.getDeclaredMethod("s", int.class);
                 sM.setAccessible(true);
                 hook(sM).setId("force_material_s").intercept(chain -> {
                     if (!forceAllMaterial()) return chain.proceed();
                     return Boolean.TRUE;
                 });
-                log("hooked kd.a#m/#s (force material)");
-            } catch (Throwable t) {
-                log("force material hook failed: " + t);
-            }
-            try {
-                Class<?> h2a = hostLoader.loadClass("h2.a");
-                Method dM = h2a.getDeclaredMethod("d", int.class);
-                dM.setAccessible(true);
-                hook(dM).setId("force_material_d").intercept(chain -> {
+                log("hooked id.a#m/#s (force material)");
+                Class<?> pa = hostLoader.loadClass("al.a");
+                Method bM = pa.getDeclaredMethod("b", int.class);
+                bM.setAccessible(true);
+                hook(bM).setId("force_material_d").intercept(chain -> {
                     if (!forceAllMaterial()) return chain.proceed();
                     return Boolean.TRUE;
                 });
-                log("hooked h2.a#d (force presentType supported)");
+                log("hooked al.a#b (force presentType supported)");
             } catch (Throwable t) {
-                log("h2.a#d hook failed: " + t);
+                log("new force material hooks failed: " + t);
+                try {
+                    Class<?> kdA = hostLoader.loadClass("kd.a");
+                    Method mM = kdA.getDeclaredMethod("m", int.class);
+                    mM.setAccessible(true);
+                    hook(mM).setId("force_material_m").intercept(chain -> {
+                        if (!forceAllMaterial()) return chain.proceed();
+                        return Boolean.TRUE;
+                    });
+                    Method sM = kdA.getDeclaredMethod("s", int.class);
+                    sM.setAccessible(true);
+                    hook(sM).setId("force_material_s").intercept(chain -> {
+                        if (!forceAllMaterial()) return chain.proceed();
+                        return Boolean.TRUE;
+                    });
+                    log("hooked kd.a#m/#s (force material, old)");
+                } catch (Throwable t2) {
+                    log("old force material hook failed: " + t2);
+                }
+                try {
+                    Class<?> h2a = hostLoader.loadClass("h2.a");
+                    Method dM = h2a.getDeclaredMethod("d", int.class);
+                    dM.setAccessible(true);
+                    hook(dM).setId("force_material_d").intercept(chain -> {
+                        if (!forceAllMaterial()) return chain.proceed();
+                        return Boolean.TRUE;
+                    });
+                    log("hooked h2.a#d (force presentType supported, old)");
+                } catch (Throwable t2) {
+                    log("old h2.a#d hook failed: " + t2);
+                }
             }
             try {
                 Class<?> skinCls = hostLoader.loadClass("com.vivo.ai.ime.skin.skincore.engine.manager.SkinCoreEngine");
@@ -400,8 +429,45 @@ public class ModuleEntry extends XposedModule {
         }
     }
 
+    private static final ThreadLocal<Boolean> inHlC = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    private boolean hookKeyBg(String clsName, boolean subclassOverride) {
+        try {
+            Class<?> cls = hostLoader.loadClass(clsName);
+            Method kM = cls.getDeclaredMethod("k", Drawable.class, Canvas.class);
+            kM.setAccessible(true);
+            hook(kM).setId("key_bg_glass_" + clsName.replace('.', '_')).intercept(chain -> {
+                if (subclassOverride) inHlC.set(Boolean.TRUE);
+                try {
+                    if (!subclassOverride && Boolean.TRUE.equals(inHlC.get())) return chain.proceed();
+                    Object self = chain.getThisObject();
+                    Object cv = chain.getArg(1);
+                    if (self != null && cv instanceof Canvas && GlassRenderer.takeOverKeyBg()) {
+                        // 去掉原本按键底图：直接用玻璃层替代（在按键文字之前）
+                        GlassRenderer.onKeyBgDraw(self, (Canvas) cv);
+                        return null;
+                    }
+                    Object r = chain.proceed();
+                    if (self != null && cv instanceof Canvas) GlassRenderer.onKeyBgDraw(self, (Canvas) cv);
+                    return r;
+                } finally {
+                    if (subclassOverride) inHlC.set(Boolean.FALSE);
+                }
+            });
+            log("hooked " + clsName + "#k (key background glass)");
+            return true;
+        } catch (Throwable t) {
+            log("key bg hook " + clsName + " failed: " + t);
+            return false;
+        }
+    }
+
     /** 键盘区域背景模糊：把 IME 全屏窗口裁到键盘高度（Gravity.BOTTOM）后加 FLAG_BLUR_BEHIND，模糊只落在键盘区域。 */
     private volatile int lastFitH = -1;
+
+    private static void setBlurRadius(android.view.Window w, int r) {
+        try { w.getClass().getMethod("setBackgroundBlurRadius", int.class).invoke(w, r); } catch (Throwable ignored) {}
+    }
 
     private void applyWindowBlur() {
         InputMethodService s = ime;
@@ -415,7 +481,7 @@ public class ModuleEntry extends XposedModule {
             if (!on) {
                 if (lastFitH != -1) {
                     w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-                    w.setBackgroundBlurRadius(0);
+                    setBlurRadius(w, 0);
                     android.view.WindowManager.LayoutParams lp = w.getAttributes();
                     lp.height = android.view.WindowManager.LayoutParams.MATCH_PARENT;
                     w.setAttributes(lp);
@@ -438,7 +504,7 @@ public class ModuleEntry extends XposedModule {
                 w.setAttributes(lp);
             }
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-            w.setBackgroundBlurRadius(GlassRenderer.blurRadius);
+            setBlurRadius(w, GlassRenderer.blurRadius);
             if (lastFitH != h) {
                 lastFitH = h;
                 log("ime window blur on r=" + GlassRenderer.blurRadius + " h=" + h);
@@ -549,15 +615,26 @@ public class ModuleEntry extends XposedModule {
     private void logLists(String pkg) {
         try {
             ClassLoader cl = hostLoader;
-            Class<?> e0 = cl.loadClass("vt.e0");
-            Object cfg = e0.getMethod("u").invoke(null);
+            Object cfg;
+            try {
+                cfg = cl.loadClass("k9.d").getMethod("i").invoke(null);
+            } catch (Throwable tn) {
+                cfg = cl.loadClass("vt.e0").getMethod("u").invoke(null);
+            }
             Class<?> cfgCls = cfg.getClass();
             String cloudLg = (String) cfgCls.getMethod("f", String.class).invoke(cfg, "liquid_glass_whitelist_pkg");
             String cloudBlurPkg = (String) cfgCls.getMethod("f", String.class).invoke(cfg, "blur_blacklist_pkg");
             String cloudBlurPage = (String) cfgCls.getMethod("f", String.class).invoke(cfg, "blur_blacklist_page");
             log("list cloud lgWhite=" + cloudLg + " | blurBlackPkg=" + cloudBlurPkg + " | blurBlackPage=" + cloudBlurPage);
-            dumpStatics(cl, "md.k", pkg);
-            dumpStatics(cl, "md.f", pkg);
+            try {
+                cl.loadClass("kd.j");
+                dumpStatics(cl, "kd.j", pkg);
+                dumpStatics(cl, "kd.k", pkg);
+                dumpStatics(cl, "kd.f", pkg);
+            } catch (Throwable tn) {
+                dumpStatics(cl, "md.k", pkg);
+                dumpStatics(cl, "md.f", pkg);
+            }
         } catch (Throwable t) {
             log("logLists failed: " + t);
         }
@@ -566,30 +643,53 @@ public class ModuleEntry extends XposedModule {
     /** 全场景放行：清空 vivo 的黑名单（包/页面）、把当前包加入白名单、打开材质与实时模糊系统开关。 */
     private void forceLists() {
         try {
-            Class<?> fCls = hostLoader.loadClass("md.f");
-            for (String field : new String[]{"g", "f", "d"}) {
+            boolean isNew;
+            try { hostLoader.loadClass("kd.f"); isNew = true; } catch (Throwable tn) { isNew = false; }
+            if (isNew) {
+                Class<?> fCls = hostLoader.loadClass("kd.f");
+                for (String field : new String[]{"g", "f", "d"}) {
+                    try {
+                        Object o = fCls.getField(field).get(null);
+                        if (o instanceof java.util.Collection) ((java.util.Collection) o).clear();
+                    } catch (Throwable ignored) {}
+                }
+                Class<?> kCls = hostLoader.loadClass("kd.k");
                 try {
-                    Object o = fCls.getField(field).get(null);
-                    if (o instanceof java.util.Collection) ((java.util.Collection) o).clear();
+                    Object cloudWhite = kCls.getField("c").get(null);
+                    if (cloudWhite instanceof java.util.Collection) ((java.util.Collection) cloudWhite).clear();
+                } catch (Throwable ignored) {}
+                try {
+                    Object flag = kCls.getField("a").get(null);
+                    if (flag instanceof java.util.concurrent.atomic.AtomicBoolean) {
+                        ((java.util.concurrent.atomic.AtomicBoolean) flag).set(false);
+                    }
+                } catch (Throwable ignored) {}
+            } else {
+                Class<?> fCls = hostLoader.loadClass("md.f");
+                for (String field : new String[]{"g", "f", "d"}) {
+                    try {
+                        Object o = fCls.getField(field).get(null);
+                        if (o instanceof java.util.Collection) ((java.util.Collection) o).clear();
+                    } catch (Throwable ignored) {}
+                }
+                Class<?> kCls = hostLoader.loadClass("md.k");
+                try {
+                    Object pageBlack = kCls.getField("a").get(null);
+                    if (pageBlack instanceof java.util.Collection) ((java.util.Collection) pageBlack).clear();
+                } catch (Throwable ignored) {}
+                Class<?> lCls = hostLoader.loadClass("md.l");
+                try {
+                    Object cloudWhite = lCls.getField("c").get(null);
+                    if (cloudWhite instanceof java.util.Collection) ((java.util.Collection) cloudWhite).clear();
+                } catch (Throwable ignored) {}
+                Class<?> l2 = hostLoader.loadClass("md.l");
+                try {
+                    Object flag = l2.getField("a").get(null);
+                    if (flag instanceof java.util.concurrent.atomic.AtomicBoolean) {
+                        ((java.util.concurrent.atomic.AtomicBoolean) flag).set(false);
+                    }
                 } catch (Throwable ignored) {}
             }
-            Class<?> kCls = hostLoader.loadClass("md.k");
-            try {
-                Object pageBlack = kCls.getField("a").get(null);
-                if (pageBlack instanceof java.util.Collection) ((java.util.Collection) pageBlack).clear();
-            } catch (Throwable ignored) {}
-            Class<?> lCls = hostLoader.loadClass("md.l");
-            try {
-                Object cloudWhite = lCls.getField("c").get(null);
-                if (cloudWhite instanceof java.util.Collection) ((java.util.Collection) cloudWhite).clear();
-            } catch (Throwable ignored) {}
-            Class<?> l2 = hostLoader.loadClass("md.l");
-            try {
-                Object flag = l2.getField("a").get(null);
-                if (flag instanceof java.util.concurrent.atomic.AtomicBoolean) {
-                    ((java.util.concurrent.atomic.AtomicBoolean) flag).set(false);
-                }
-            } catch (Throwable ignored) {}
             // 注意：不再写 vivo_textures_effects_state / realtime_blur_state 这类全局系统设置——
             // 它们同时被系统设置等 App 的 Material SDK 读取，改了就影响全系统界面质感。
             log("forceLists: blacklists cleared, cloud whitelist reset (system settings untouched)");
@@ -605,15 +705,33 @@ public class ModuleEntry extends XposedModule {
 
     private String cfgSummary() {
         try {
-            Object cfg = hostLoader.loadClass("nd.c").getMethod("a").invoke(null);
-            Object config = cfg.getClass().getMethod("getConfig").invoke(cfg);
-            String skinName = String.valueOf(config.getClass().getField("D").get(config));
-            String skinPath = String.valueOf(config.getClass().getField("C").get(config));
-            boolean shouldBlur = ((Boolean) config.getClass().getField("Q").get(config)).booleanValue();
-            boolean shouldLG = ((Boolean) config.getClass().getField("R").get(config)).booleanValue();
-            Object skin = hostLoader.loadClass("pc.h").getMethod("a").invoke(null);
-            boolean blurTheme = ((Boolean) skin.getClass().getMethod("isBlurTheme").invoke(skin)).booleanValue();
-            boolean blurDark = ((Boolean) skin.getClass().getMethod("isBlurDarkTheme").invoke(skin)).booleanValue();
+            String skinName, skinPath;
+            boolean shouldBlur, shouldLG, blurTheme, blurDark;
+            try {
+                // 3.9.5+: ld.b.a.getValue() -> ImeViewManager#getConfig() -> id.a
+                // D=skinPath E=skinName R=shouldBlur S=shouldLiquidGlass
+                Object lazy = hostLoader.loadClass("ld.b").getField("a").get(null);
+                Object mgr = hostLoader.loadClass("st.g").getMethod("getValue").invoke(lazy);
+                Object config = mgr.getClass().getMethod("getConfig").invoke(mgr);
+                skinName = String.valueOf(config.getClass().getField("E").get(config));
+                skinPath = String.valueOf(config.getClass().getField("D").get(config));
+                shouldBlur = ((Boolean) config.getClass().getField("R").get(config)).booleanValue();
+                shouldLG = ((Boolean) config.getClass().getField("S").get(config)).booleanValue();
+                Object skin = hostLoader.loadClass("nc.h").getMethod("a").invoke(null);
+                Class<?> si = hostLoader.loadClass("nc.i");
+                blurTheme = ((Boolean) si.getMethod("isBlurTheme").invoke(skin)).booleanValue();
+                blurDark = ((Boolean) si.getMethod("isBlurDarkTheme").invoke(skin)).booleanValue();
+            } catch (Throwable tn) {
+                Object cfg = hostLoader.loadClass("nd.c").getMethod("a").invoke(null);
+                Object config = cfg.getClass().getMethod("getConfig").invoke(cfg);
+                skinName = String.valueOf(config.getClass().getField("D").get(config));
+                skinPath = String.valueOf(config.getClass().getField("C").get(config));
+                shouldBlur = ((Boolean) config.getClass().getField("Q").get(config)).booleanValue();
+                shouldLG = ((Boolean) config.getClass().getField("R").get(config)).booleanValue();
+                Object skin = hostLoader.loadClass("pc.h").getMethod("a").invoke(null);
+                blurTheme = ((Boolean) skin.getClass().getMethod("isBlurTheme").invoke(skin)).booleanValue();
+                blurDark = ((Boolean) skin.getClass().getMethod("isBlurDarkTheme").invoke(skin)).booleanValue();
+            }
             return "skin=" + skinName + " path=" + skinPath + " blur=" + shouldBlur + " lg=" + shouldLG
                     + " blurTheme=" + blurTheme + " blurDark=" + blurDark;
         } catch (Throwable t) {
